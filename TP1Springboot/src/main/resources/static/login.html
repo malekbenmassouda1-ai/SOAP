@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Connexion - Scolarité</title>
+    <style>
+        :root { --bg:#f3f5f9; --card:#fff; --text:#1f2937; --muted:#6b7280; --primary:#4f46e5; --primary-d:#4338ca;
+                --border:#e5e7eb; --ko:#b91c1c; --ko-bg:#fee2e2; }
+        @media (prefers-color-scheme: dark) {
+          :root { --bg:#0f172a; --card:#1e293b; --text:#e5e7eb; --muted:#94a3b8; --primary:#818cf8; --primary-d:#6366f1;
+                  --border:#334155; --ko:#fca5a5; --ko-bg:#7f1d1d; }
+        }
+        * { box-sizing: border-box; }
+        body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center;
+               font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+        .box { width: 100%; max-width: 380px; background: var(--card); border: 1px solid var(--border);
+               border-radius: 12px; padding: 28px; }
+        h1 { margin: 0 0 4px; font-size: 22px; }
+        p.sub { margin: 0 0 20px; color: var(--muted); font-size: 14px; }
+        label { display:block; font-size:12px; color:var(--muted); margin: 12px 0 4px; }
+        input { width:100%; padding:10px; border:1px solid var(--border); border-radius:6px;
+                background: var(--bg); color: var(--text); font-size: 14px; }
+        button { width:100%; margin-top:20px; padding:11px; border:none; border-radius:6px; cursor:pointer;
+                 background: var(--primary); color:#fff; font-size:15px; }
+        button:hover { background: var(--primary-d); }
+        button:disabled { opacity:.6; cursor: wait; }
+        #err { display:none; margin-top:14px; padding:9px 12px; border-radius:6px; font-size:14px;
+               background: var(--ko-bg); color: var(--ko); }
+        .hint { margin-top:18px; font-size:12px; color: var(--muted); text-align:center; }
+    </style>
+</head>
+<body>
+<form class="box" id="form">
+    <h1>Connexion</h1>
+    <p class="sub">Gestion des étudiants et des notes</p>
+
+    <label for="login">Login</label>
+    <input id="login" autocomplete="username" required autofocus>
+
+    <label for="pwd">Mot de passe</label>
+    <input id="pwd" type="password" autocomplete="current-password" required>
+
+    <button id="btn" type="submit">Se connecter</button>
+    <div id="err"></div>
+    <div class="hint">Compte de test : admin / admin123</div>
+</form>
+
+<script>
+    const SOAP_NS = 'http://schemas.xmlsoap.org/soap/envelope/';
+    const NS_AUTH = 'http://scolarite.com/auth';
+
+    if (sessionStorage.getItem('user')) location.href = 'index.html';
+
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+    async function authentifier(login, motDePasse) {
+      const env = `<soapenv:Envelope xmlns:soapenv="${SOAP_NS}"><soapenv:Body>` +
+        `<n:authentifier xmlns:n="${NS_AUTH}"><login>${esc(login)}</login>` +
+        `<motDePasse>${esc(motDePasse)}</motDePasse></n:authentifier></soapenv:Body></soapenv:Envelope>`;
+      let r, text;
+      try {
+        r = await fetch('/services/AuthService', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/xml;charset=UTF-8', 'SOAPAction': '""' },
+          body: env
+        });
+        text = await r.text();
+      } catch (e) {
+        throw new Error('Impossible de contacter le service');
+      }
+      const doc = new DOMParser().parseFromString(text, 'text/xml');
+      const fault = doc.getElementsByTagName('faultstring')[0];
+      if (fault) throw new Error(fault.textContent);
+      const ret = doc.getElementsByTagNameNS('*', 'return')[0];
+      if (!ret) {
+        throw new Error('Service AuthService introuvable ou réponse invalide (HTTP ' + r.status +
+                        '). Vérifie que authEndpoint est dans SoapConfig et relance le backend.');
+      }
+      const get = n => ret.getElementsByTagNameNS('*', n)[0]?.textContent;
+      return { id: get('id'), login: get('login'), role: get('role'), etudiantId: get('etudiantId') };
+    }
+
+    document.getElementById('form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const err = document.getElementById('err'), btn = document.getElementById('btn');
+      err.style.display = 'none';
+      btn.disabled = true;
+      try {
+        const user = await authentifier(document.getElementById('login').value,
+                                        document.getElementById('pwd').value);
+        sessionStorage.setItem('user', JSON.stringify(user));
+        location.href = 'index.html';
+      } catch (ex) {
+        err.textContent = ex.message;
+        err.style.display = 'block';
+        btn.disabled = false;
+      }
+    });
+</script>
+</body>
+</html>

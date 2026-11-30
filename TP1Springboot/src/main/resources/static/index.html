@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Scolarité - Console SOAP</title>
+    <script>if (!sessionStorage.getItem("user")) location.href = "login.html";</script>
+    <style>
+        :root {
+          --bg: #f3f5f9; --card: #ffffff; --text: #1f2937; --muted: #6b7280;
+          --primary: #4f46e5; --primary-d: #4338ca; --border: #e5e7eb;
+          --ok: #15803d; --ok-bg: #dcfce7; --ko: #b91c1c; --ko-bg: #fee2e2;
+        }
+        @media (prefers-color-scheme: dark) {
+          :root {
+            --bg: #0f172a; --card: #1e293b; --text: #e5e7eb; --muted: #94a3b8;
+            --primary: #818cf8; --primary-d: #6366f1; --border: #334155;
+            --ok: #86efac; --ok-bg: #14532d; --ko: #fca5a5; --ko-bg: #7f1d1d;
+          }
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
+        header { background: var(--primary); color: #fff; padding: 16px 24px; position: relative; }
+        #userbox { position: absolute; right: 24px; top: 16px; font-size: 14px; }
+        #userbox button { margin-left: 8px; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+                          background: transparent; color: #fff; border: 1px solid #fff; }
+        header h1 { margin: 0; font-size: 20px; }
+        header small { opacity: .85; }
+        nav { display: flex; gap: 6px; padding: 12px 24px 0; border-bottom: 1px solid var(--border); background: var(--card); }
+        nav button { background: none; border: none; padding: 10px 16px; cursor: pointer; color: var(--muted);
+                     font-size: 14px; border-bottom: 3px solid transparent; }
+        nav button.active { color: var(--primary); border-bottom-color: var(--primary); font-weight: 600; }
+        main { max-width: 980px; margin: 20px auto; padding: 0 16px; }
+        .tab { display: none; } .tab.active { display: block; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+        .card h3 { margin: 0 0 12px; font-size: 15px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+        label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; }
+        input, select { width: 100%; padding: 8px; border: 1px solid var(--border); border-radius: 6px;
+                        background: var(--bg); color: var(--text); }
+        .actions { margin-top: 12px; display: flex; gap: 8px; flex-wrap: wrap; }
+        button.btn { background: var(--primary); color: #fff; border: none; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+        button.btn:hover { background: var(--primary-d); }
+        button.btn.sec { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+        button.mini { padding: 3px 8px; font-size: 12px; margin-right: 4px; border-radius: 4px; cursor: pointer;
+                      border: 1px solid var(--border); background: var(--card); color: var(--text); }
+        button.mini.danger { color: var(--ko); }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+        th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+        .banner { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 14px; display: none; }
+        .banner.ok { display: block; background: var(--ok-bg); color: var(--ok); }
+        .banner.ko { display: block; background: var(--ko-bg); color: var(--ko); }
+        .moy { text-align: center; padding: 10px; }
+        .moy .val { font-size: 44px; font-weight: 700; color: var(--primary); }
+        .badge { display: inline-block; padding: 3px 12px; border-radius: 99px; font-size: 13px; margin: 4px; }
+        .badge.admis { background: var(--ok-bg); color: var(--ok); }
+        .badge.ajourne { background: var(--ko-bg); color: var(--ko); }
+        .badge.mention { background: var(--border); }
+        .empty { color: var(--muted); text-align: center; padding: 14px; }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Gestion des étudiants et des notes</h1>
+    <small>Console de test des services SOAP</small>
+    <div id="userbox"><span id="who"></span><button onclick="logout()">Déconnexion</button></div>
+</header>
+
+<nav>
+    <button class="active" data-tab="etu">Étudiants</button>
+    <button data-tab="mat">Matières</button>
+    <button data-tab="note">Notes et moyenne</button>
+    <button data-tab="prof-mat">Mes matières</button>
+    <button data-tab="prof-notes">Notes de mes matières</button>
+    <button data-tab="me">Mon espace</button>
+</nav>
+
+<main>
+    <div id="banner" class="banner"></div>
+
+    <!-- ETUDIANTS -->
+    <section id="tab-etu" class="tab active">
+        <div class="card">
+            <h3 id="etu-title">Nouvel étudiant</h3>
+            <input type="hidden" id="e_id">
+            <div class="grid">
+                <div><label>Nom</label><input id="e_nom"></div>
+                <div><label>Prénom</label><input id="e_prenom"></div>
+                <div><label>Classe</label><input id="e_classe"></div>
+                <div><label>Email (= login du compte)</label><input id="e_email"></div>
+                <div><label>Mot de passe du compte</label><input id="e_pwd" type="password" placeholder="vide = etudiant123"></div>
+            </div>
+            <div class="actions">
+                <button class="btn" onclick="saveEtudiant()">Enregistrer</button>
+                <button class="btn sec" onclick="resetEtudiant()">Vider</button>
+                <button class="btn sec" onclick="listEtudiants()">Actualiser la liste</button>
+            </div>
+        </div>
+        <div class="card"><h3>Liste des étudiants</h3><div id="etu-list"></div></div>
+    </section>
+
+    <!-- MATIERES -->
+    <section id="tab-mat" class="tab">
+        <div class="card">
+            <h3>Nouvelle matière</h3>
+            <div class="grid">
+                <div><label>Intitulé</label><input id="m_intitule"></div>
+                <div><label>Coefficient</label><input id="m_coef" type="number" step="0.5" value="1"></div>
+                <div><label>Id enseignant (optionnel)</label><input id="m_ens" type="number"></div>
+            </div>
+            <div class="actions">
+                <button class="btn" onclick="addMatiere()">Ajouter</button>
+                <button class="btn sec" onclick="listMatieres()">Actualiser la liste</button>
+            </div>
+        </div>
+        <div class="card">
+            <h3>Chercher une matière par id</h3>
+            <div class="grid"><div><input id="m_search" type="number" placeholder="id"></div></div>
+            <div class="actions"><button class="btn sec" onclick="getMatiere()">Chercher</button></div>
+            <div id="mat-one"></div>
+        </div>
+        <div class="card"><h3>Liste des matières</h3><div id="mat-list"></div></div>
+    </section>
+
+    <!-- NOTES -->
+    <section id="tab-note" class="tab">
+        <div class="card">
+            <h3>Saisir une note</h3>
+            <div class="grid">
+                <div><label>Id étudiant</label><input id="n_etu" type="number" value="1"></div>
+                <div><label>Id matière</label><input id="n_mat" type="number" value="1"></div>
+                <div><label>Valeur (0 à 20)</label><input id="n_val" type="number" step="0.25" value="10"></div>
+                <div><label>Type</label>
+                    <select id="n_type"><option>DS</option><option>EXAMEN</option><option>TP</option></select></div>
+            </div>
+            <div class="actions">
+                <button class="btn" onclick="addNote()">Ajouter la note</button>
+                <button class="btn sec" onclick="listNotes()">Voir ses notes</button>
+                <button class="btn sec" onclick="calcMoyenne()">Calculer la moyenne</button>
+            </div>
+        </div>
+        <div class="card"><h3>Moyenne</h3><div id="moy"></div></div>
+        <div class="card"><h3>Notes de l'étudiant</h3><div id="note-list"></div></div>
+    </section>
+    <!-- ENSEIGNANT -->
+    <section id="tab-prof-mat" class="tab">
+        <div class="card"><h3>Mes matières</h3><div id="pm-list"></div></div>
+    </section>
+    <section id="tab-prof-notes" class="tab">
+        <div class="card"><h3>Notes de mes matières</h3><div id="pn-list"></div></div>
+    </section>
+
+    <!-- ETUDIANT -->
+    <section id="tab-me" class="tab">
+        <div class="card"><h3>Mon dossier</h3><div id="me-profile"></div></div>
+        <div class="card"><h3>Ma moyenne, ma mention et mon statut</h3><div id="me-moy"></div></div>
+        <div class="card"><h3>Mes notes</h3><div id="me-notes"></div></div>
+    </section>
+</main>
+
+<script>
+    const NS = {
+      etu: 'http://scolarite.com/etudiant',
+      mat: 'http://scolarite.com/matiere',
+      note: 'http://scolarite.com/note'
+    };
+    const SOAP_NS = 'http://schemas.xmlsoap.org/soap/envelope/';
+    const $ = id => document.getElementById(id);
+    const v = id => $(id).value;
+
+    /* ---------- SOAP ---------- */
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+    function toXml(p) {
+      return Object.entries(p)
+        .filter(([, x]) => x !== null && x !== undefined && x !== '')
+        .map(([k, x]) => typeof x === 'object' ? `<${k}>${toXml(x)}</${k}>` : `<${k}>${esc(x)}</${k}>`)
+        .join('');
+    }
+    function toObj(el) {
+      if (el.children.length === 0) return el.textContent;
+      const o = {};
+      for (const c of el.children) o[c.localName] = toObj(c);
+      return o;
+    }
+    async function soap(service, ns, op, params = {}) {
+      const env = `<soapenv:Envelope xmlns:soapenv="${SOAP_NS}"><soapenv:Body>` +
+                  `<n:${op} xmlns:n="${ns}">${toXml(params)}</n:${op}></soapenv:Body></soapenv:Envelope>`;
+      let text;
+      try {
+        const r = await fetch('/services/' + service, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/xml;charset=UTF-8', 'SOAPAction': '""' },
+          body: env
+        });
+        text = await r.text();
+      } catch (e) {
+        throw new Error('Impossible de contacter le service (le backend tourne-t-il ?)');
+      }
+      const doc = new DOMParser().parseFromString(text, 'text/xml');
+      const fault = doc.getElementsByTagName('faultstring')[0];
+      if (fault) throw new Error(fault.textContent);
+      const body = doc.getElementsByTagNameNS(SOAP_NS, 'Body')[0];
+      const resp = body && body.firstElementChild;
+      return resp ? Array.from(resp.children).map(toObj) : [];
+    }
+
+    /* ---------- UI ---------- */
+    function banner(msg, ok) {
+      const b = $('banner');
+      b.textContent = msg;
+      b.className = 'banner ' + (ok ? 'ok' : 'ko');
+      clearTimeout(banner.t);
+      banner.t = setTimeout(() => b.className = 'banner', 5000);
+    }
+    async function guard(fn) {
+      try { await fn(); } catch (e) { banner(e.message, false); }
+    }
+    function table(rows, actions) {
+      if (!rows.length) return '<div class="empty">Aucun résultat</div>';
+      const cols = Object.keys(rows[0]);
+      const head = cols.map(c => `<th>${esc(c)}</th>`).join('') + (actions ? '<th></th>' : '');
+      const body = rows.map(r =>
+        '<tr>' + cols.map(c => `<td>${esc(r[c] ?? '')}</td>`).join('') +
+        (actions ? `<td>${actions(r)}</td>` : '') + '</tr>').join('');
+      return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+    }
+
+    document.querySelectorAll('nav button').forEach(btn => btn.onclick = () => {
+      document.querySelectorAll('nav button, .tab').forEach(e => e.classList.remove('active'));
+      btn.classList.add('active');
+      $('tab-' + btn.dataset.tab).classList.add('active');
+    });
+
+    /* ---------- Étudiants ---------- */
+    let etuCache = [];
+    function resetEtudiant() {
+      ['e_id','e_nom','e_prenom','e_classe','e_email','e_pwd'].forEach(i => $(i).value = '');
+      $('etu-title').textContent = 'Nouvel étudiant';
+    }
+    function listEtudiants() {
+      return guard(async () => {
+        etuCache = await soap('EtudiantService', NS.etu, 'listerEtudiants');
+        $('etu-list').innerHTML = table(etuCache, r =>
+          `<button class="mini" onclick="editEtudiant(${r.id})">Modifier</button>` +
+          `<button class="mini danger" onclick="delEtudiant(${r.id})">Supprimer</button>`);
+      });
+    }
+    function editEtudiant(id) {
+      const e = etuCache.find(x => x.id == id);
+      $('e_id').value = e.id; $('e_nom').value = e.nom; $('e_prenom').value = e.prenom;
+      $('e_classe').value = e.classe; $('e_email').value = e.email;
+      $('etu-title').textContent = 'Modifier l\'étudiant #' + e.id;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+    function saveEtudiant() {
+      return guard(async () => {
+        const etudiant = { id: v('e_id'), nom: v('e_nom'), prenom: v('e_prenom'),
+                           classe: v('e_classe'), email: v('e_email'), motDePasse: v('e_pwd') };
+        const op = etudiant.id ? 'modifierEtudiant' : 'ajouterEtudiant';
+        await soap('EtudiantService', NS.etu, op, { etudiant });
+        banner(etudiant.id ? 'Étudiant modifié' : 'Étudiant ajouté', true);
+        resetEtudiant();
+        await listEtudiants();
+      });
+    }
+    function delEtudiant(id) {
+      if (!confirm('Supprimer cet étudiant et ses notes ?')) return;
+      return guard(async () => {
+        await soap('EtudiantService', NS.etu, 'supprimerEtudiant', { id });
+        banner('Étudiant supprimé', true);
+        await listEtudiants();
+      });
+    }
+
+    /* ---------- Matières ---------- */
+    function listMatieres() {
+      return guard(async () => {
+        $('mat-list').innerHTML = table(await soap('MatiereService', NS.mat, 'listerMatieres'));
+      });
+    }
+    function addMatiere() {
+      return guard(async () => {
+        await soap('MatiereService', NS.mat, 'ajouterMatiere',
+          { matiere: { intitule: v('m_intitule'), coefficient: v('m_coef'), enseignantId: v('m_ens') } });
+        banner('Matière ajoutée', true);
+        await listMatieres();
+      });
+    }
+    function getMatiere() {
+      return guard(async () => {
+        $('mat-one').innerHTML = table(await soap('MatiereService', NS.mat, 'getMatieres', { id: v('m_search') }));
+      });
+    }
+
+    /* ---------- Notes ---------- */
+    function addNote() {
+      return guard(async () => {
+        await soap('NoteService', NS.note, 'ajouterNote', { note: {
+          idEtudiant: v('n_etu'), idMatiere: v('n_mat'), valeur: v('n_val'), type: v('n_type') } });
+        banner('Note enregistrée', true);
+        await listNotes();
+      });
+    }
+    function listNotes() {
+      return guard(async () => {
+        $('note-list').innerHTML = table(await soap('NoteService', NS.note, 'getNotesEtudiant', { idEtudiant: v('n_etu') }));
+      });
+    }
+    function calcMoyenne() {
+      return guard(async () => {
+        const [r] = await soap('NoteService', NS.note, 'calculerMoyenne', { idEtudiant: v('n_etu') });
+        $('moy').innerHTML =
+          `<div class="moy"><div class="val">${esc(r.moyenne)} / 20</div>` +
+          `<span class="badge mention">Mention : ${esc(r.mention)}</span>` +
+          `<span class="badge ${esc(r.statut)}">${esc(r.statut)}</span></div>`;
+      });
+    }
+
+    /* ---------- Session et rôles ---------- */
+    const session = JSON.parse(sessionStorage.getItem('user') || 'null');
+    function logout() {
+      sessionStorage.removeItem('user');
+      location.href = 'login.html';
+    }
+
+    const ROLE_TABS = {
+      ADMIN: ['etu', 'mat', 'note'],
+      ENSEIGNANT: ['prof-mat', 'prof-notes'],
+      ETUDIANT: ['me']
+    };
+
+    function renderMoy(r) {
+      return `<div class="moy"><div class="val">${esc(r.moyenne)} / 20</div>` +
+        `<span class="badge mention">Mention : ${esc(r.mention)}</span>` +
+        `<span class="badge ${esc(r.statut)}">${esc(r.statut)}</span></div>`;
+    }
+
+    function loadEnseignant() {
+      return guard(async () => {
+        const mats = await soap('MatiereService', NS.mat, 'listerMatieres');
+        $('pm-list').innerHTML = table(mats.filter(m => m.enseignantId == session.id));
+        $('pn-list').innerHTML = table(await soap('NoteService', NS.note, 'getNotesEnseignant', { idEnseignant: session.id }));
+      });
+    }
+
+    function loadEtudiant() {
+      return guard(async () => {
+        if (!session.etudiantId) throw new Error('Aucun dossier étudiant lié à ce compte');
+        const [e] = await soap('EtudiantService', NS.etu, 'getEtudiant', { id: session.etudiantId });
+        $('me-profile').innerHTML = table([e]);
+        $('me-notes').innerHTML = table(await soap('NoteService', NS.note, 'getNotesEtudiant', { idEtudiant: session.etudiantId }));
+        try {
+          const [m] = await soap('NoteService', NS.note, 'calculerMoyenne', { idEtudiant: session.etudiantId });
+          $('me-moy').innerHTML = renderMoy(m);
+        } catch (err) {
+          $('me-moy').innerHTML = '<div class="empty">' + esc(err.message) + '</div>';
+        }
+      });
+    }
+
+    if (session && ROLE_TABS[session.role]) {
+      $('who').textContent = session.login + ' (' + session.role.toLowerCase() + ')';
+      const allowed = ROLE_TABS[session.role];
+      document.querySelectorAll('nav button').forEach(b =>
+        b.style.display = allowed.includes(b.dataset.tab) ? '' : 'none');
+      document.querySelector('nav button[data-tab="' + allowed[0] + '"]').click();
+      if (session.role === 'ADMIN') { listEtudiants(); listMatieres(); }
+      else if (session.role === 'ENSEIGNANT') loadEnseignant();
+      else loadEtudiant();
+    } else {
+      logout();
+    }
+</script>
+</body>
+</html>
